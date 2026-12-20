@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 杏色爪印 -->
+    <path
+        android:fillColor="#F5A04A"
+        android:pathData="M54,62 m-19,0 a19,15.5 0 1,0 38,0 a19,15.5 0 1,0 -38,0" />
+    <path
+        android:fillColor="#F5A04A"
+        android:pathData="M33,45 m-7,0 a7,9 0 1,0 14,0 a7,9 0 1,0 -14,0" />
+    <path
+        android:fillColor="#F5A04A"
+        android:pathData="M46.5,35 m-7.5,0 a7.5,9.5 0 1,0 15,0 a7.5,9.5 0 1,0 -15,0" />
+    <path
+        android:fillColor="#F5A04A"
+        android:pathData="M61.5,35 m-7.5,0 a7.5,9.5 0 1,0 15,0 a7.5,9.5 0 1,0 -15,0" />
+    <path
+        android:fillColor="#F5A04A"
+        android:pathData="M75,45 m-7,0 a7,9 0 1,0 14,0 a7,9 0 1,0 -14,0" />
+</vector>

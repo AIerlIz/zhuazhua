@@ -1,0 +1,14 @@
+# 构建 Docker 镜像时的排除清单（构建上下文 = 部署包根目录）
+# 注意：不能排除 deploy/，Dockerfile 需要 COPY deploy/docker-entrypoint.sh
+data
+docs
+release
+web
+customer-pwa
+android
+.git
+server/test
+server/node_modules
+*.tar.gz
+*.md
+.env

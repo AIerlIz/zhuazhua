@@ -1,0 +1,47 @@
+# 依赖与构建产物
+node_modules/
+dist/
+build/
+public/admin/
+public/app/
+android/build/
+android/app/build/
+android/.gradle/
+android/.kotlin/
+
+# 本地运行数据与数据库
+data/
+data-dev/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.log
+
+# 发布产物（体积大，由 scripts/build-release.mjs 重新生成）
+release/
+
+# 本机配置与签名密钥（切勿提交）
+.env
+.claude/
+android/local.properties
+android/keystore.properties
+android/app/keystore/
+*.jks
+*.keystore
+keystore.properties
+
+# 内部运维资料（含服务器网络信息，只保留在本地）
+docs/服务器环境检查.md
+
+# 编辑器与系统文件
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+*.tmp
+*.swp
+
+# 本地临时验证脚本
+server/zz-*.mjs

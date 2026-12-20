@@ -1,0 +1,18 @@
+{
+  "name": "爪爪宠物 · 门店管理",
+  "short_name": "爪爪门店",
+  "description": "爪爪宠物店务管理：收银、预约、寄养、会员卡、库存与报表",
+  "lang": "zh-CN",
+  "id": "/admin/",
+  "start_url": "/admin/",
+  "scope": "/admin/",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#12332f",
+  "background_color": "#f5f1ea",
+  "icons": [
+    { "src": "/admin/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/admin/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/admin/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

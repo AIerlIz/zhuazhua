@@ -1,0 +1,37 @@
+# ============================================================
+# 爪爪宠物店管理系统 · Nginx 反向代理示例
+# 作用：把 https://zhuazhua.aierliz.top:8443 转发到本机 3000 端口的 Node 服务
+# 放到 /etc/nginx/conf.d/zhuazhua.conf 后：nginx -t && systemctl reload nginx
+# 按实际证书路径、域名、端口修改。
+# ============================================================
+server {
+    # Debian 12 自带 nginx 1.22 不识别独立指令 `http2 on;`，需写在 listen 上
+    listen 8443 ssl http2;
+    server_name zhuazhua.aierliz.top;
+
+    # Let's Encrypt 通配符证书（路径按实际修改）
+    ssl_certificate     /etc/nginx/ssl/aierliz.top.crt;
+    ssl_certificate_key /etc/nginx/ssl/aierliz.top.key;
+
+    # 护理记录一次最多 6 张照片（单张 ≤ 5MB，JSON 内为 base64 约 1.4 倍，上限约 42MB），留足余量
+    client_max_body_size 50m;
+
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+
+        # 必须透传：$http_host 保留端口；TRUST_PROXY=1 时服务端据此识别 HTTPS 与真实 IP
+        proxy_set_header Host              $http_host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        # 直接覆盖为代理观测到的客户端地址，丢弃客户端自带的 X-Forwarded-For
+        proxy_set_header X-Forwarded-For   $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        proxy_connect_timeout 10s;
+        proxy_read_timeout    120s;
+        proxy_send_timeout    120s;
+
+        # CSV / JSON 导出与备份下载可能较大：不缓冲、不截断
+        proxy_buffering off;
+    }
+}

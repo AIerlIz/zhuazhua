@@ -1,0 +1,22 @@
+# ============================================================
+# 爪爪宠物店管理系统 · Caddy 反向代理示例
+# 作用：把 https://zhuazhua.aierliz.top:8443 转发到本机 3000 端口的 Node 服务
+# 用法：保存为 /etc/caddy/Caddyfile 后：caddy validate --config /etc/caddy/Caddyfile && systemctl reload caddy
+# Caddy 会自动带上 Host / X-Real-IP / X-Forwarded-For / X-Forwarded-Proto。
+# ============================================================
+zhuazhua.aierliz.top:8443 {
+	encode zstd gzip
+
+	# 护理记录一次最多 6 张照片（单张 ≤ 5MB，JSON 内为 base64，上限约 42MB），留足余量
+	request_body {
+		max_size 50MB
+	}
+
+	# 如已有通配符证书文件，取消下面一行注释并按实际路径修改；否则 Caddy 会自动申请/续期证书
+	# tls /etc/caddy/certs/aierliz.top.crt /etc/caddy/certs/aierliz.top.key
+
+	reverse_proxy 127.0.0.1:3000 {
+		# 导出/备份下载等大响应不缓冲
+		flush_interval -1
+	}
+}

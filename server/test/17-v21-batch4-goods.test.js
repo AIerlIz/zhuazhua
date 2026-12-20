@@ -1,0 +1,97 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { bootstrapShop, seedShopData, createClient, assertStatus, setClock, openCard } from './helpers.js';
+
+async function enablePwa(frontClient, cust, base) {
+  const acc = assertStatus(await frontClient.post(`/api/customers/${cust.id}/app-account`, { action: 'enable' }), 200);
+  const pwa = createClient(base);
+  assertStatus(await pwa.post('/api/pwa/auth/login', { phone: cust.phone, password: acc.generated_password }), 200);
+  return pwa;
+}
+test('v2.1 online goods orders', async () => {
+  const shop = await bootstrapShop();
+  const { app, frontClient, owner, groom1Client } = shop;
+  try {
+    setClock(app.ctx, '2026-12-21T09:00:00+08:00');
+    const d = await seedShopData(shop);
+    const pwa = await enablePwa(frontClient, d.cust, app.base);
+    const addr = assertStatus(await frontClient.post(`/api/customers/${d.cust.id}/addresses`, { contact_name: '王', contact_phone: '13800000001', address: '文一路 1 号' }), 200);
+    await openCard(owner, { customer_id: d.cust.id, pet_id: d.pet1.id, plan_id: d.plans.silver.id });
+    const products = assertStatus(await pwa.get('/api/pwa/products'), 200);
+    const food = products.find((p) => p.name === '全价狗粮');
+    assert.ok(food);
+    assert.equal(food.skus.every((s) => s.commission_bp === undefined && s.barcode === undefined && s.stock >= 0), true);
+    const q1 = assertStatus(await pwa.post('/api/pwa/goods-orders/quote', { pet_id: d.pet1.id, delivery_type: 'pickup', items: [{ sku_id: d.skuFood2kg.id, qty: 2 }] }), 200);
+    assert.equal(q1.items_total_cents, 19800);
+    assert.equal(q1.member_discount_cents, 990);
+    assert.equal(q1.subtotal_cents, 18810);
+    assert.equal(q1.delivery_fee_cents, 0);
+    assert.equal(q1.total_cents, 18810);
+    assert.equal(q1.points_earned, 188);
+    const deliveryBody = { pet_id: d.pet1.id, delivery_type: 'delivery', address_id: addr.id, delivery_at: '2026-12-21 15:00', items: [{ sku_id: d.skuFood2kg.id, qty: 2 }] };
+    const q2 = assertStatus(await pwa.post('/api/pwa/goods-orders/quote', deliveryBody), 200);
+    assert.equal(q2.delivery_fee_cents, 800);
+    assert.equal(q2.total_cents, 19610);
+    assert.equal(q2.points_earned, 196);
+    assert.equal((await pwa.post('/api/pwa/goods-orders/quote', { ...deliveryBody, address_id: 99999 })).status, 400);
+    assert.equal((await pwa.post('/api/pwa/goods-orders/quote', { ...deliveryBody, delivery_at: '2026-12-21 08:00' })).status, 400);
+    const g1 = assertStatus(await pwa.post('/api/pwa/goods-orders', deliveryBody), 200);
+    assert.equal(g1.status, 'pending_payment');
+    assert.equal(g1.total_cents, 19610);
+    assert.match(g1.order_no, /^G\d{8}-\d{3}$/);
+    const stockAfterCreate = assertStatus(await pwa.get('/api/pwa/products'), 200).find((p) => p.name === '全价狗粮').skus.find((s) => s.id === d.skuFood2kg.id).stock;
+    assert.equal(stockAfterCreate, 20, '下单不锁库存');
+    const staffList = assertStatus(await frontClient.get('/api/goods-orders?status=pending_payment'), 200);
+    assert.equal(staffList.total, 1);
+    assert.equal(staffList.items[0].order_no, g1.order_no);
+    const detail = assertStatus(await frontClient.get(`/api/goods-orders/${g1.id}`), 200);
+    assert.equal(detail.order_no, g1.order_no);
+    assert.equal(detail.current_quote.total_cents, 19610);
+    assert.equal(detail.current_quote.stock_ok, true);
+    assert.equal((await groom1Client.post(`/api/goods-orders/${g1.id}/pay`, { payments: [{ method_name: '现金', amount_cents: 19610 }] })).status, 403);
+    const wrongPay = { payments: [{ method_name: '现金', amount_cents: 19000 }] };
+    assert.equal((await frontClient.post(`/api/goods-orders/${g1.id}/pay`, wrongPay)).status, 400);
+    const payOk = { payments: [{ method_name: '现金', amount_cents: 19610 }] };
+    const paid = assertStatus(await frontClient.post(`/api/goods-orders/${g1.id}/pay`, payOk), 200);
+    assert.equal(paid.order.total_cents, 19610);
+    assert.equal(paid.order.items.length, 2);
+    assert.equal(paid.order.items.filter((i) => i.item_type === 'fee').length, 1);
+    assert.equal(paid.goods_order.status, 'paid');
+    assert.equal(paid.goods_order.order_no, g1.order_no);
+    assert.equal(paid.goods_order.delivery_status, 'pending');
+    assert.ok(paid.goods_order.order_id);
+    const p2 = assertStatus(await pwa.get('/api/pwa/products'), 200);
+    const stock2 = p2.find((p) => p.skus.some((s) => s.id === d.skuFood2kg.id)).skus.find((s) => s.id === d.skuFood2kg.id).stock;
+    assert.equal(stock2, 18);
+    const gtasks = assertStatus(await frontClient.get('/api/errands?source=goods'), 200);
+    assert.equal(gtasks.length, 1);
+    assert.equal(gtasks[0].kind, 'delivery');
+    assert.equal(gtasks[0].ref_id, g1.id);
+    const assignBody = { kind: 'delivery', staff_id: shop.groomer1.id };
+    assertStatus(await frontClient.post(`/api/errands/goods/${g1.id}/assign`, assignBody), 200);
+    assert.equal(assertStatus(await groom1Client.get('/api/errands?source=goods'), 200).length, 1);
+    assertStatus(await groom1Client.post(`/api/errands/goods/${g1.id}/complete`, { kind: 'delivery' }), 200);
+    const g1After = assertStatus(await frontClient.get(`/api/goods-orders/${g1.id}`), 200);
+    assert.equal(g1After.delivery_status, 'done');
+    const pickBody = { delivery_type: 'pickup', items: [{ sku_id: d.skuSnack.id, qty: 1 }] };
+    const g2 = assertStatus(await pwa.post('/api/pwa/goods-orders', pickBody), 200);
+    assert.equal(g2.total_cents, 1500);
+    const c2 = assertStatus(await pwa.post(`/api/pwa/goods-orders/${g2.id}/cancel`, {}), 200);
+    assert.equal(c2.status, 'cancelled');
+    assert.equal((await frontClient.post(`/api/goods-orders/${g2.id}/pay`, payOk)).status, 409);
+    const bigBody = { delivery_type: 'pickup', items: [{ sku_id: d.skuFood5kg.id, qty: 8 }] };
+    const ga = assertStatus(await pwa.post('/api/pwa/goods-orders', bigBody), 200);
+    const gb = assertStatus(await pwa.post('/api/pwa/goods-orders', bigBody), 200);
+    assert.equal(ga.total_cents, 175200);
+    const methods = assertStatus(await frontClient.get('/api/payment-methods'), 200);
+    const mName = methods[0].name;
+    const bigPay = { payments: [{ method_name: mName, amount_cents: 175200 }] };
+    assertStatus(await frontClient.post(`/api/goods-orders/${ga.id}/pay`, bigPay), 200);
+    const pbRes = await frontClient.post(`/api/goods-orders/${gb.id}/pay`, bigPay);
+    assert.equal(pbRes.status, 409);
+    assert.equal(pbRes.data.error.code, 'INSUFFICIENT_STOCK');
+  } finally {
+    await app.close();
+  }
+});
+// __NEXT__
